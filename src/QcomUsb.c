@@ -619,10 +619,14 @@ static BOOLEAN usb_init_eusb2_repeater_host(USB_EXT *ext, BOOLEAN cycle) {
         KeStallExecutionProcessor(50);
     }
     /* Always release a disable even if STOP arrived during the delay. */
-    if (!usb_spmi_chn_wr8(chn, 0x46U, 0x80U) || !usb_active(ext) ||
-        !usb_spmi_chn_wr8(chn, 0x51U, 0x08U) || !usb_active(ext) ||
-        !usb_spmi_chn_wr8(chn, 0x54U, 0x03U) || !usb_active(ext) ||
-        !usb_spmi_chn_wr8(chn, 0x57U, 0x05U)) return FALSE;
+    if (!usb_spmi_chn_wr8(chn, 0x46U, 0x80U)) return FALSE;
+    /* MiCode kernel_devicetree c4e85e1, qcom/sheng-sm8550.dtsi:
+     * qcom,param-override-seq-host, PM8550B offsets 0x50 through 0x57. */
+    static const uint8_t host_tune[] = {0x00, 0x0c, 0x01, 0x07, 0x02, 0x03, 0x00, 0x07};
+    for (size_t i = 0; i < sizeof(host_tune); ++i) {
+        if (!usb_active(ext) || !usb_spmi_chn_wr8(chn, (uint8_t)(0x50U + i), host_tune[i]))
+            return FALSE;
+    }
     for (unsigned i = 0; i < 20U; ++i) {
         uint8_t sts;
         KeStallExecutionProcessor(50);
@@ -838,7 +842,7 @@ static void usb_log_snapshot(USB_PORTS p, USB_RPTR r) {
 
 static void usb_flush_log(USB_EXT *ext) {
     klog_reset(&g_UsbLog);
-    klog_str(&g_UsbLog, "=== WinQcomUsb v2.2.7.0 (DWC3 + eUSB2 Repeater + QMP USB3 + Parade PS5169 @0x28 + S0ix 0Hz Orient) ===\r\n");
+    klog_str(&g_UsbLog, "=== WinQcomUsb v2.2.8.0 (MiCode eUSB2 Host Tuning + DWC3 + QMP USB3 + Parade PS5169 @0x28 + S0ix 0Hz Orient) ===\r\n");
     klog_str(&g_UsbLog, "USB30_MSTR_CBCR="); klog_hex32(&g_UsbLog, ext->usb_mstr_cbcr);
     klog_str(&g_UsbLog, " PIPE_CBCR="); klog_hex32(&g_UsbLog, ext->pipe_cbcr);
     klog_str(&g_UsbLog, " DWC3_GSNPSID="); klog_hex32(&g_UsbLog, __atomic_load_n(&ext->snps_id, __ATOMIC_ACQUIRE));
